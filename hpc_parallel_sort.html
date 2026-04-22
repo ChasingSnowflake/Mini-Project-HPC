@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Parallel Sorting — MPI & Quicksort</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300&family=DM+Mono:wght@300;400&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --gold: #c9a84c;
+    --gold-light: #e8c97e;
+    --gold-pale: rgba(201,168,76,0.12);
+    --cream: #faf7f2;
+    --deep: #1a1510;
+    --mid: #3d3020;
+    --muted: rgba(255,255,255,0.55);
+    --glass: rgba(255,255,255,0.07);
+    --glass-border: rgba(201,168,76,0.2);
+    --glass-strong: rgba(255,255,255,0.12);
+    --teal: #4ecdc4;
+    --rose: #c9a0a8;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Outfit', sans-serif;
+    background: #0f0d09;
+    color: #f0ebe0;
+    overflow-x: hidden;
+  }
+
+  /* ── BACKGROUND ── */
+  .bg-orbs {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  }
+  .orb {
+    position: absolute; border-radius: 50%; filter: blur(120px); opacity: 0.18;
+    animation: drift 20s ease-in-out infinite alternate;
+  }
+  .orb1 { width: 600px; height: 600px; background: #c9a84c; top: -150px; left: -100px; animation-delay: 0s; }
+  .orb2 { width: 500px; height: 500px; background: #4ecdc4; bottom: -100px; right: -100px; animation-delay: -7s; }
+  .orb3 { width: 400px; height: 400px; background: #9b6b9b; top: 40%; left: 40%; animation-delay: -14s; }
+  @keyframes drift { 0% { transform: translate(0,0) scale(1); } 100% { transform: translate(40px, 60px) scale(1.1); } }
+
+  /* ── NAV ── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    background: rgba(15,13,9,0.6);
+    border-bottom: 0.5px solid var(--glass-border);
+    padding: 1rem 3rem;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .nav-logo {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.3rem; color: var(--gold-light); letter-spacing: 0.05em;
+  }
+  .nav-links { display: flex; gap: 2rem; }
+  .nav-links a {
+    font-size: 0.82rem; color: var(--muted); text-decoration: none;
+    letter-spacing: 0.08em; text-transform: uppercase; font-weight: 400;
+    transition: color 0.3s;
+  }
+  .nav-links a:hover { color: var(--gold-light); }
+
+  /* ── SECTIONS ── */
+  section { position: relative; z-index: 1; }
+
+  /* ── HERO ── */
+  #hero {
+    min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 6rem 2rem 4rem;
+  }
+  .hero-badge {
+    display: inline-block;
+    border: 0.5px solid var(--glass-border);
+    background: var(--glass);
+    backdrop-filter: blur(10px);
+    color: var(--gold); font-size: 0.72rem; letter-spacing: 0.18em;
+    text-transform: uppercase; padding: 0.4rem 1.2rem; border-radius: 2rem;
+    margin-bottom: 2rem;
+    animation: fadeUp 0.8s ease forwards;
+  }
+  .hero-title {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: clamp(3rem, 8vw, 6.5rem);
+    font-weight: 300; line-height: 1.05;
+    color: var(--cream);
+    animation: fadeUp 0.9s ease 0.1s both;
+  }
+  .hero-title em { color: var(--gold-light); font-style: italic; }
+  .hero-sub {
+    margin-top: 1.5rem;
+    font-size: 1rem; color: var(--muted); max-width: 540px;
+    line-height: 1.8; font-weight: 300;
+    animation: fadeUp 0.9s ease 0.2s both;
+  }
+  .hero-cta {
+    margin-top: 2.5rem; display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center;
+    animation: fadeUp 0.9s ease 0.3s both;
+  }
+  .btn-gold {
+    background: linear-gradient(135deg, var(--gold) 0%, var(--gold-light) 100%);
+    color: #1a1510; font-size: 0.85rem; font-weight: 600;
+    padding: 0.75rem 2rem; border-radius: 2rem; border: none; cursor: pointer;
+    letter-spacing: 0.05em; transition: transform 0.2s, box-shadow 0.2s;
+    text-decoration: none; display: inline-block;
+  }
+  .btn-gold:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(201,168,76,0.4); }
+  .btn-ghost {
+    background: var(--glass); border: 0.5px solid var(--glass-border);
+    color: var(--gold-light); font-size: 0.85rem;
+    padding: 0.75rem 2rem; border-radius: 2rem; cursor: pointer;
+    letter-spacing: 0.05em; backdrop-filter: blur(10px); transition: all 0.2s;
+    text-decoration: none; display: inline-block;
+  }
+  .btn-ghost:hover { background: var(--glass-strong); }
+
+  /* scroll indicator */
+  .scroll-hint {
+    position: absolute; bottom: 2.5rem; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+    color: var(--muted); font-size: 0.7rem; letter-spacing: 0.15em; text-transform: uppercase;
+    animation: bob 2s ease-in-out infinite;
+  }
+  .scroll-hint::after { content: ''; display: block; width: 1px; height: 40px; background: linear-gradient(to bottom, var(--gold), transparent); }
+  @keyframes bob { 0%,100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(6px); } }
+
+  /* ── ABOUT / TEAM ── */
+  #about {
+    padding: 7rem 2rem;
+    max-width: 1100px; margin: 0 auto;
+  }
+  .section-label {
+    font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--gold); margin-bottom: 0.8rem;
+  }
+  .section-title {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: clamp(2rem, 5vw, 3.5rem); font-weight: 300;
+    color: var(--cream); line-height: 1.15;
+    margin-bottom: 1.5rem;
+  }
+  .section-body { font-size: 0.95rem; color: var(--muted); line-height: 1.9; max-width: 650px; }
+
+  .about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; align-items: start; margin-top: 4rem; }
+  @media(max-width:700px) { .about-grid { grid-template-columns: 1fr; gap: 2rem; } }
+
+  .team-cards { display: flex; flex-direction: column; gap: 1rem; }
+  .team-card {
+    background: var(--glass); border: 0.5px solid var(--glass-border);
+    backdrop-filter: blur(16px); border-radius: 1rem;
+    padding: 1.1rem 1.4rem; display: flex; align-items: center; gap: 1.2rem;
+    transition: border-color 0.3s, background 0.3s;
+  }
+  .team-card:hover { border-color: var(--gold); background: var(--glass-strong); }
+  .team-avatar {
+    width: 44px; height: 44px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--gold) 0%, var(--gold-light) 100%);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 600; font-size: 0.85rem; color: #1a1510; flex-shrink: 0;
+  }
+  .team-name { font-size: 0.95rem; font-weight: 500; color: var(--cream); }
+  .team-roll { font-size: 0.75rem; color: var(--muted); margin-top: 0.15rem; }
+  .team-guide { border: 0.5px solid rgba(201,168,76,0.4); background: rgba(201,168,76,0.06); }
+
+  /* ── GLASS CARDS ── */
+  .glass-card {
+    background: var(--glass); border: 0.5px solid var(--glass-border);
+    backdrop-filter: blur(16px); border-radius: 1.2rem; padding: 2rem;
+  }
+
+  /* ── OBJECTIVES ── */
+  #objectives { padding: 5rem 2rem; }
+  .objectives-inner { max-width: 1100px; margin: 0 auto; }
+  .obj-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.2rem; margin-top: 3rem; }
+  .obj-card {
+    background: var(--glass); border: 0.5px solid var(--glass-border);
+    backdrop-filter: blur(12px); border-radius: 1rem; padding: 1.5rem;
+    transition: transform 0.3s, border-color 0.3s;
+  }
+  .obj-card:hover { transform: translateY(-4px); border-color: rgba(201,168,76,0.5); }
+  .obj-num { font-family: 'DM Mono', monospace; font-size: 2rem; font-weight: 300; color: var(--gold); opacity: 0.5; line-height: 1; margin-bottom: 0.7rem; }
+  .obj-text { font-size: 0.88rem; color: var(--muted); line-height: 1.7; }
+  .obj-head { font-size: 0.95rem; font-weight: 500; color: var(--cream); margin-bottom: 0.4rem; }
+
+  /* ── FLOW DIAGRAM ── */
+  #flow { padding: 5rem 2rem; }
+  .flow-inner { max-width: 900px; margin: 0 auto; }
+  .flow-steps { display: flex; flex-direction: column; gap: 0; margin-top: 3rem; }
+  .flow-item {
+    display: flex; gap: 2rem; align-items: flex-start;
+    padding-bottom: 2.5rem; position: relative;
+  }
+  .flow-item:not(:last-child)::after {
+    content: ''; position: absolute; left: 1.1rem; top: 2.6rem; bottom: 0;
+    width: 1px; background: linear-gradient(to bottom, var(--gold-light), transparent);
+  }
+  .flow-dot {
+    width: 2.2rem; height: 2.2rem; border-radius: 50%; flex-shrink: 0;
+    background: linear-gradient(135deg, var(--gold) 0%, var(--gold-light) 100%);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'DM Mono', monospace; font-size: 0.7rem; font-weight: 400; color: #1a1510;
+    box-shadow: 0 0 16px rgba(201,168,76,0.4);
+    margin-top: 0.15rem;
+  }
+  .flow-content {}
+  .flow-title { font-size: 1rem; font-weight: 500; color: var(--cream); margin-bottom: 0.35rem; }
+  .flow-desc { font-size: 0.85rem; color: var(--muted); line-height: 1.7; }
+  .flow-tag {
+    display: inline-block; margin-top: 0.5rem;
+    background: var(--gold-pale); border: 0.5px solid var(--glass-border);
+    color: var(--gold); font-family: 'DM Mono', monospace; font-size: 0.7rem;
+    padding: 0.2rem 0.7rem; border-radius: 1rem;
+  }
+
+  /* ── LIVE DEMO ── */
+  #demo { padding: 5rem 2rem; }
+  .demo-inner { max-width: 900px; margin: 0 auto; }
+  .demo-box {
+    background: var(--glass); border: 0.5px solid var(--glass-border);
+    backdrop-filter: blur(20px); border-radius: 1.5rem; padding: 2.5rem;
+    margin-top: 3rem;
+  }
+  .demo-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  @media(max-width:600px) { .demo-controls { grid-template-columns: 1fr; } }
+  .ctrl-label { font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); margin-bottom: 0.5rem; }
+  .ctrl-input {
+    width: 100%; background: rgba(0,0,0,0.3); border: 0.5px solid var(--glass-border);
+    border-radius: 0.6rem; padding: 0.65rem 1rem; color: var(--cream); font-size: 0.88rem;
+    font-family: 'Outfit', sans-serif; outline: none;
+    transition: border-color 0.3s;
+  }
+  .ctrl-input:focus { border-color: var(--gold); }
+  .ctrl-input::placeholder { color: rgba(255,255,255,0.25); }
+
+  .proc-slider { display: flex; align-items: center; gap: 1rem; }
+  .proc-slider input[type=range] {
+    flex: 1; -webkit-appearance: none; height: 4px;
+    background: rgba(255,255,255,0.12); border-radius: 2px; outline: none;
+  }
+  .proc-slider input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--gold); cursor: pointer;
+    box-shadow: 0 0 8px rgba(201,168,76,0.5);
+  }
+  .proc-val { font-family: 'DM Mono', monospace; font-size: 1rem; color: var(--gold-light); min-width: 1.5rem; text-align: center; }
+
+  .demo-run-btn {
+    margin-top: 1.8rem; width: 100%;
+    background: linear-gradient(135deg, var(--gold) 0%, var(--gold-light) 100%);
+    color: #1a1510; font-size: 0.9rem; font-weight: 600;
+    padding: 0.85rem; border-radius: 0.8rem; border: none; cursor: pointer;
+    letter-spacing: 0.05em; transition: all 0.2s;
+  }
+  .demo-run-btn:hover { box-shadow: 0 6px 24px rgba(201,168,76,0.4); transform: translateY(-2px); }
+  .demo-run-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  .demo-output { margin-top: 2rem; }
+  .output-label { font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.7rem; }
+  .output-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  @media(max-width:500px) { .output-row { grid-template-columns: 1fr; } }
+  .stat-pill {
+    background: rgba(0,0,0,0.3); border: 0.5px solid var(--glass-border);
+    border-radius: 0.8rem; padding: 1rem 1.2rem;
+  }
+  .stat-pill-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.3rem; }
+  .stat-pill-val { font-family: 'DM Mono', monospace; font-size: 1.3rem; color: var(--gold-light); }
+
+  .array-display {
+    background: rgba(0,0,0,0.4); border: 0.5px solid var(--glass-border);
+    border-radius: 0.8rem; padding: 1rem 1.2rem;
+    font-family: 'DM Mono', monospace; font-size: 0.8rem;
+    color: var(--muted); line-height: 1.8; word-break: break-all;
+    min-height: 60px;
+  }
+  .array-display.sorted { color: var(--teal); border-color: rgba(78,205,196,0.3); }
+  .highlight { color: var(--gold-light); }
+
+  /* Steps log */
+  .steps-log {
+    margin-top: 1.5rem;
+    background: rgba(0,0,0,0.4); border: 0.5px solid var(--glass-border);
+    border-radius: 0.8rem; padding: 1rem 1.2rem;
+    font-family: 'DM Mono', monospace; font-size: 0.75rem;
+    color: var(--muted); line-height: 2;
+  }
+  .log-line.active { color: var(--gold); }
+  .log-line.done { color: rgba(78,205,196,0.7); }
+
+  /* progress bar */
+  .prog-bar-wrap { height: 4px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; margin-top: 1.2rem; }
+  .prog-bar { height: 100%; background: linear-gradient(90deg, var(--gold), var(--teal)); border-radius: 2px; width: 0%; transition: width 0.3s ease; }
+
+  /* ── CODE ── */
+  #code { padding: 5rem 2rem; }
+  .code-inner { max-width: 900px; margin: 0 auto; }
+  .code-tabs { display: flex; gap: 0.5rem; margin-top: 2rem; margin-bottom: 0; flex-wrap: wrap; }
+  .tab-btn {
+    background: var(--glass); border: 0.5px solid var(--glass-border);
+    color: var(--muted); font-family: 'DM Mono', monospace; font-size: 0.75rem;
+    padding: 0.45rem 1.1rem; border-radius: 0.5rem; cursor: pointer; transition: all 0.2s;
+  }
+  .tab-btn.active { background: var(--gold-pale); border-color: var(--gold); color: var(--gold-light); }
+  .code-block {
+    background: rgba(0,0,0,0.55); border: 0.5px solid var(--glass-border);
+    border-radius: 0 1rem 1rem 1rem; padding: 2rem;
+    font-family: 'DM Mono', monospace; font-size: 0.78rem;
+    color: #c8c0b0; line-height: 1.85; overflow-x: auto;
+  }
+  .code-block .kw { color: #c9a84c; }
+  .code-block .fn { color: #4ecdc4; }
+  .code-block .cm { color: #5a5248; font-style: italic; }
+  .code-block .str { color: #c9a0a8; }
+  .code-block .num { color: #9bcf85; }
+
+  /* ── FOOTER ── */
+  footer {
+    padding: 4rem 2rem;
+    text-align: center; position: relative; z-index: 1;
+    border-top: 0.5px solid var(--glass-border);
+  }
+  .footer-title { font-family: 'Cormorant Garamond', serif; font-size: 1.8rem; color: var(--gold-light); margin-bottom: 0.5rem; }
+  .footer-sub { font-size: 0.82rem; color: var(--muted); line-height: 1.8; }
+  .footer-mmit { margin-top: 1.5rem; font-size: 0.75rem; color: rgba(255,255,255,0.2); letter-spacing: 0.1em; }
+
+  /* ── ANIMS ── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .fade-up { opacity: 0; transform: translateY(24px); transition: opacity 0.7s ease, transform 0.7s ease; }
+  .fade-up.visible { opacity: 1; transform: translateY(0); }
+
+  /* DIVIDER */
+  .divider {
+    max-width: 1100px; margin: 0 auto;
+    height: 0.5px; background: linear-gradient(to right, transparent, var(--glass-border), transparent);
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-orbs">
+  <div class="orb orb1"></div>
+  <div class="orb orb2"></div>
+  <div class="orb orb3"></div>
+</div>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">HPC · Parallel Sort</div>
+  <div class="nav-links">
+    <a href="#about">About</a>
+    <a href="#demo">Live Demo</a>
+    <a href="#flow">Algorithm</a>
+    <a href="#code">Code</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="hero-badge">Mini Project — High Performance Computing</div>
+  <h1 class="hero-title">Parallel Sorting<br>using <em>MPI</em> &<br><em>Quicksort</em></h1>
+  <p class="hero-sub">Distributing large datasets across multiple processes using Message Passing Interface — sorting faster, together.</p>
+  <div class="hero-cta">
+    <a href="#demo" class="btn-gold">Try Live Demo</a>
+    <a href="#flow" class="btn-ghost">See Algorithm</a>
+  </div>
+  <div class="scroll-hint">scroll</div>
+</section>
+
+<!-- ABOUT -->
+<section id="about">
+  <div class="fade-up">
+    <p class="section-label">The Project</p>
+    <h2 class="section-title">Divide. Sort.<br>Merge. Repeat.</h2>
+    <p class="section-body">This project implements parallel sorting using MPI combined with the Quicksort algorithm. A large dataset is split into chunks, distributed across processes, independently sorted, then merged via a binary-tree reduction strategy.</p>
+  </div>
+
+  <div class="about-grid fade-up">
+    <div>
+      <p class="section-label" style="margin-bottom:1.2rem;">Team Members</p>
+      <div class="team-cards">
+        <div class="team-card">
+          <div class="team-avatar">AP</div>
+          <div>
+            <div class="team-name">Alhat Pratiksha</div>
+            <div class="team-roll">Roll No. BEA02 · BE Computer Engineering</div>
+          </div>
+        </div>
+        <div class="team-card">
+          <div class="team-avatar">AB</div>
+          <div>
+            <div class="team-name">Aishwarya Borse</div>
+            <div class="team-roll">Roll No. BEA09 · BE Computer Engineering</div>
+          </div>
+        </div>
+        <div class="team-card">
+          <div class="team-avatar">RB</div>
+          <div>
+            <div class="team-name">Rohan Bhujbal</div>
+            <div class="team-roll">BE Computer Engineering · MMIT</div>
+          </div>
+        </div>
+        <div class="team-card team-guide">
+          <div class="team-avatar" style="background: rgba(201,168,76,0.2); color: var(--gold-light); font-size:0.75rem;">YW</div>
+          <div>
+            <div class="team-name">Prof. Yamini Warke</div>
+            <div class="team-roll">Internal Guide · Dept. of Computer Engg.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="section-label" style="margin-bottom:1.2rem;">Quick Stats</p>
+      <div style="display:flex; flex-direction:column; gap:1rem;">
+        <div class="glass-card" style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:0.85rem;color:var(--muted);">Algorithm</span>
+          <span style="font-size:0.9rem;color:var(--gold-light);font-family:'DM Mono',monospace;">Quicksort</span>
+        </div>
+        <div class="glass-card" style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:0.85rem;color:var(--muted);">Framework</span>
+          <span style="font-size:0.9rem;color:var(--gold-light);font-family:'DM Mono',monospace;">OpenMPI </span>
+        </div>
+        <div class="glass-card" style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:0.85rem;color:var(--muted);">Complexity</span>
+          <span style="font-size:0.9rem;color:var(--gold-light);font-family:'DM Mono',monospace;">O(n log n / p)</span>
+        </div>
+        <div class="glass-card" style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:0.85rem;color:var(--muted);">Language</span>
+          <span style="font-size:0.9rem;color:var(--gold-light);font-family:'DM Mono',monospace;">C++ </span>
+        </div>
+        <div class="glass-card" style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:0.85rem;color:var(--muted);">Institution</span>
+          <span style="font-size:0.9rem;color:var(--gold-light);">MMIT, Pune</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- OBJECTIVES -->
+<section id="objectives">
+  <div class="objectives-inner">
+    <div class="fade-up">
+      <p class="section-label">Goals</p>
+      <h2 class="section-title">Objectives</h2>
+    </div>
+    <div class="obj-grid fade-up">
+      <div class="obj-card">
+        <div class="obj-num">01</div>
+        <div class="obj-head">Parallel Computing Concepts</div>
+        <div class="obj-text">Understand how tasks are divided into sub-tasks and executed simultaneously across multiple processes.</div>
+      </div>
+      <div class="obj-card">
+        <div class="obj-num">02</div>
+        <div class="obj-head">MPI Communication</div>
+        <div class="obj-text">Learn and use MPI functions — Bcast, Scatter, Send, Recv — to coordinate processes.</div>
+      </div>
+      <div class="obj-card">
+        <div class="obj-num">03</div>
+        <div class="obj-head">Parallel Quicksort</div>
+        <div class="obj-text">Apply divide-and-conquer Quicksort to independently sort distributed data chunks.</div>
+      </div>
+      <div class="obj-card">
+        <div class="obj-num">04</div>
+        <div class="obj-head">Efficient Data Distribution</div>
+        <div class="obj-text">Divide the dataset among multiple processes using MPI_Scatter for even workload balancing.</div>
+      </div>
+      <div class="obj-card">
+        <div class="obj-num">05</div>
+        <div class="obj-head">Parallel Merge Strategy</div>
+        <div class="obj-text">Combine sorted chunks using a binary-tree merge reduction to obtain the final sorted array.</div>
+      </div>
+      <div class="obj-card">
+        <div class="obj-num">06</div>
+        <div class="obj-head">Performance Analysis</div>
+        <div class="obj-text">Measure and compare execution time using MPI_Wtime to evaluate speedup from parallelism.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ALGORITHM FLOW -->
+<section id="flow">
+  <div class="flow-inner">
+    <div class="fade-up">
+      <p class="section-label">How it Works</p>
+      <h2 class="section-title">Algorithm Flow</h2>
+    </div>
+    <div class="flow-steps fade-up">
+      <div class="flow-item">
+        <div class="flow-dot">01</div>
+        <div class="flow-content">
+          <div class="flow-title">Read Input & Initialize MPI</div>
+          <div class="flow-desc">Root process (rank 0) reads the integer array from input file. MPI environment is initialized with MPI_Init. Process count and ranks are established.</div>
+          <span class="flow-tag">MPI_Init · MPI_Comm_rank</span>
+        </div>
+      </div>
+      <div class="flow-item">
+        <div class="flow-dot">02</div>
+        <div class="flow-content">
+          <div class="flow-title">Broadcast Array Size</div>
+          <div class="flow-desc">Root broadcasts the total element count to all processes so each can calculate its own chunk size.</div>
+          <span class="flow-tag">MPI_Bcast</span>
+        </div>
+      </div>
+      <div class="flow-item">
+        <div class="flow-dot">03</div>
+        <div class="flow-content">
+          <div class="flow-title">Scatter Data Chunks</div>
+          <div class="flow-desc">The dataset is divided into equal chunks and scattered across all available processes using MPI_Scatter.</div>
+          <span class="flow-tag">MPI_Scatter</span>
+        </div>
+      </div>
+      <div class="flow-item">
+        <div class="flow-dot">04</div>
+        <div class="flow-content">
+          <div class="flow-title">Local Quicksort</div>
+          <div class="flow-desc">Each process independently sorts its chunk using the Quicksort algorithm — O(n log n) average case with in-place partitioning.</div>
+          <span class="flow-tag">quicksort(chunk, 0, size)</span>
+        </div>
+      </div>
+      <div class="flow-item">
+        <div class="flow-dot">05</div>
+        <div class="flow-content">
+          <div class="flow-title">Binary-Tree Merge Reduction</div>
+          <div class="flow-desc">Processes send/receive sorted chunks in a tree structure. At each step, active processes merge two sorted arrays. The tree halves active processes each round.</div>
+          <span class="flow-tag">MPI_Send · MPI_Recv · merge()</span>
+        </div>
+      </div>
+      <div class="flow-item">
+        <div class="flow-dot">06</div>
+        <div class="flow-content">
+          <div class="flow-title">Write Output & Finalize</div>
+          <div class="flow-desc">Root process writes the fully sorted array to output file and prints execution time. MPI environment is cleanly finalized.</div>
+          <span class="flow-tag">MPI_Wtime · MPI_Finalize</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- LIVE DEMO -->
+<section id="demo">
+  <div class="demo-inner">
+    <div class="fade-up">
+      <p class="section-label">Interactive</p>
+      <h2 class="section-title">Live Demo</h2>
+      <p class="section-body" style="margin-top:0.5rem;">Enter numbers below or generate random ones. Choose the number of simulated processes and watch the parallel sort happen step by step.</p>
+    </div>
+
+    <div class="demo-box fade-up">
+      <div class="demo-controls">
+        <div>
+          <div class="ctrl-label">Input Array (comma-separated)</div>
+          <input class="ctrl-input" id="inputArr" placeholder="e.g. 71, 64, -12, 434, 3, 18, 99" value="71, 64, -12, 434, 3, 18, 99, 5, 200, -45, 33, 128">
+        </div>
+        <div>
+          <div class="ctrl-label">Number of Processes (p)</div>
+          <div class="proc-slider">
+            <input type="range" id="procSlider" min="1" max="8" value="4">
+            <span class="proc-val" id="procVal">4</span>
+          </div>
+          <div style="margin-top:0.8rem; display:flex; gap:0.6rem; flex-wrap:wrap;">
+            <button class="tab-btn" onclick="randomArray(10)">Random 10</button>
+            <button class="tab-btn" onclick="randomArray(20)">Random 20</button>
+            <button class="tab-btn" onclick="randomArray(5)">Random 5</button>
+          </div>
+        </div>
+      </div>
+
+      <button class="demo-run-btn" id="runBtn" onclick="runDemo()">▶ Run Parallel Sort</button>
+
+      <div class="prog-bar-wrap"><div class="prog-bar" id="progBar"></div></div>
+
+      <div class="demo-output" id="outputSection" style="display:none;">
+
+        <div class="output-row" style="margin-top:1.5rem;">
+          <div class="stat-pill">
+            <div class="stat-pill-label">Total Elements</div>
+            <div class="stat-pill-val" id="statN">—</div>
+          </div>
+          <div class="stat-pill">
+            <div class="stat-pill-label">Processes Used</div>
+            <div class="stat-pill-val" id="statP">—</div>
+          </div>
+          <div class="stat-pill">
+            <div class="stat-pill-label">Simulated Time</div>
+            <div class="stat-pill-val" id="statT">—</div>
+          </div>
+        </div>
+
+        <div style="margin-top:1rem;">
+          <div class="output-label">Input Array</div>
+          <div class="array-display" id="dispInput"></div>
+        </div>
+
+        <div style="margin-top:1rem;">
+          <div class="output-label">Sorted Output</div>
+          <div class="array-display sorted" id="dispOutput"></div>
+        </div>
+
+        <div style="margin-top:1rem;">
+          <div class="output-label">Step-by-step Log</div>
+          <div class="steps-log" id="stepsLog"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- CODE -->
+<section id="code">
+  <div class="code-inner">
+    <div class="fade-up">
+      <p class="section-label">Implementation</p>
+      <h2 class="section-title">Source Code</h2>
+    </div>
+    <div class="fade-up">
+      <div class="code-tabs">
+        <button class="tab-btn active" onclick="showCode('quicksort')">quicksort()</button>
+        <button class="tab-btn" onclick="showCode('merge')">merge()</button>
+        <button class="tab-btn" onclick="showCode('scatter')">scatter & broadcast</button>
+        <button class="tab-btn" onclick="showCode('reduction')">merge reduction</button>
+      </div>
+      <div class="code-block" id="codeBlock"></div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer class="fade-up">
+  <div class="footer-title">Parallel Sorting · MPI & Quicksort</div>
+  <div class="footer-sub">
+    A Mini Project in High Performance Computing<br>
+    Alhat Pratiksha · Aishwarya Borse · Rohan Bhujbal<br>
+    Guide: Prof. Yamini Warke
+  </div>
+  <div class="footer-mmit">DEPARTMENT OF COMPUTER ENGINEERING · MMIT, LOHGAON, PUNE – 411 047 · 2025–26</div>
+</footer>
+
+<script>
+// ── SCROLL ANIMATIONS ──
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(e => { if(e.isIntersecting) e.target.classList.add('visible'); });
+}, { threshold: 0.12 });
+document.querySelectorAll('.fade-up').forEach(el => obs.observe(el));
+
+// ── PROC SLIDER ──
+const slider = document.getElementById('procSlider');
+const procVal = document.getElementById('procVal');
+slider.addEventListener('input', () => procVal.textContent = slider.value);
+
+// ── RANDOM ARRAY ──
+function randomArray(n) {
+  const arr = Array.from({length: n}, () => Math.floor(Math.random() * 400) - 100);
+  document.getElementById('inputArr').value = arr.join(', ');
+}
+
+// ── CODE TABS ──
+const codeSnippets = {
+  quicksort: `<span class="kw">void</span> <span class="fn">quicksort</span>(<span class="kw">int</span>* arr, <span class="kw">int</span> start, <span class="kw">int</span> length) {
+  <span class="kw">if</span> (length &lt;= <span class="num">1</span>) <span class="kw">return</span>;
+
+  <span class="kw">int</span> pivot = arr[start];
+  <span class="kw">int</span> index = start;
+
+  <span class="kw">for</span> (<span class="kw">int</span> i = start + <span class="num">1</span>; i &lt; start + length; i++) {
+    <span class="kw">if</span> (arr[i] &lt; pivot) {
+      index++;
+      <span class="fn">swap</span>(arr, i, index);
+    }
+  }
+  <span class="fn">swap</span>(arr, start, index);
+  <span class="fn">quicksort</span>(arr, start, index - start);
+  <span class="fn">quicksort</span>(arr, index + <span class="num">1</span>, length - (index - start) - <span class="num">1</span>);
+}`,
+  merge: `<span class="kw">int</span>* <span class="fn">merge</span>(<span class="kw">int</span>* arr1, <span class="kw">int</span> n1, <span class="kw">int</span>* arr2, <span class="kw">int</span> n2) {
+  <span class="kw">int</span>* result = (<span class="kw">int</span>*)<span class="fn">malloc</span>((n1 + n2) * <span class="kw">sizeof</span>(<span class="kw">int</span>));
+  <span class="kw">int</span> i = <span class="num">0</span>, j = <span class="num">0</span>, k = <span class="num">0</span>;
+
+  <span class="kw">while</span> (i &lt; n1 &amp;&amp; j &lt; n2) {
+    <span class="kw">if</span> (arr1[i] &lt; arr2[j])
+      result[k++] = arr1[i++];
+    <span class="kw">else</span>
+      result[k++] = arr2[j++];
+  }
+  <span class="kw">while</span> (i &lt; n1) result[k++] = arr1[i++];
+  <span class="kw">while</span> (j &lt; n2) result[k++] = arr2[j++];
+  <span class="kw">return</span> result;
+}`,
+  scatter: `<span class="cm">/* Broadcast element count to all processes */</span>
+<span class="fn">MPI_Bcast</span>(&amp;number_of_elements, <span class="num">1</span>, MPI_INT,
+          <span class="num">0</span>, MPI_COMM_WORLD);
+
+<span class="cm">/* Calculate chunk size */</span>
+chunk_size = (number_of_elements % number_of_process == <span class="num">0</span>)
+  ? (number_of_elements / number_of_process)
+  : (number_of_elements / number_of_process + <span class="num">1</span>);
+
+chunk = (<span class="kw">int</span>*)<span class="fn">malloc</span>(chunk_size * <span class="kw">sizeof</span>(<span class="kw">int</span>));
+
+<span class="cm">/* Distribute chunks to all processes */</span>
+<span class="fn">MPI_Scatter</span>(data, chunk_size, MPI_INT,
+            chunk, chunk_size, MPI_INT,
+            <span class="num">0</span>, MPI_COMM_WORLD);`,
+  reduction: `<span class="cm">/* Binary-tree merge reduction */</span>
+<span class="kw">for</span> (<span class="kw">int</span> step = <span class="num">1</span>; step &lt; number_of_process; step *= <span class="num">2</span>) {
+  <span class="kw">if</span> (rank_of_process % (<span class="num">2</span> * step) != <span class="num">0</span>) {
+    <span class="fn">MPI_Send</span>(chunk, own_chunk_size, MPI_INT,
+             rank_of_process - step, <span class="num">0</span>, MPI_COMM_WORLD);
+    <span class="kw">break</span>;
+  }
+  <span class="kw">if</span> (rank_of_process + step &lt; number_of_process) {
+    <span class="fn">MPI_Recv</span>(chunk_received, received_chunk_size,
+             MPI_INT, rank_of_process + step,
+             <span class="num">0</span>, MPI_COMM_WORLD, &amp;status);
+
+    <span class="kw">int</span>* merged = <span class="fn">merge</span>(chunk, own_chunk_size,
+                        chunk_received, received_chunk_size);
+    <span class="kw">free</span>(chunk);
+    chunk = merged;
+    own_chunk_size += received_chunk_size;
+  }
+}`
+};
+
+function showCode(key) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('codeBlock').innerHTML = codeSnippets[key];
+}
+showCode('quicksort');
+
+// ── DEMO ENGINE ──
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function runDemo() {
+  const raw = document.getElementById('inputArr').value;
+  const arr = raw.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n));
+  if (arr.length === 0) { alert('Please enter valid numbers!'); return; }
+
+  const p = parseInt(slider.value);
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Sorting…';
+
+  document.getElementById('outputSection').style.display = 'block';
+  document.getElementById('statN').textContent = arr.length;
+  document.getElementById('statP').textContent = p;
+  document.getElementById('statT').textContent = '—';
+  document.getElementById('dispInput').textContent = arr.join('  ');
+  document.getElementById('dispOutput').textContent = '';
+  document.getElementById('stepsLog').innerHTML = '';
+
+  const prog = document.getElementById('progBar');
+  prog.style.width = '0%';
+
+  const log = document.getElementById('stepsLog');
+
+  function addLog(msg, state) {
+    const line = document.createElement('div');
+    line.className = 'log-line ' + (state || '');
+    line.textContent = msg;
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  const t0 = performance.now();
+
+  // Step 1: Broadcast
+  addLog('[ MPI_Bcast ] Broadcasting element count → all processes', 'active');
+  prog.style.width = '10%';
+  await sleep(350);
+
+  // Step 2: Scatter
+  const chunkSize = Math.ceil(arr.length / p);
+  addLog(`[ MPI_Scatter ] Distributing ${arr.length} elements across ${p} processes (chunk size ≈ ${chunkSize})`, 'active');
+  prog.style.width = '25%';
+
+  // Build chunks
+  const chunks = [];
+  for (let i = 0; i < p; i++) {
+    const start = i * chunkSize;
+    const end = Math.min(start + chunkSize, arr.length);
+    if (start < arr.length) chunks.push(arr.slice(start, end));
+  }
+  await sleep(300);
+
+  // Step 3: Local sort
+  addLog(`[ Quicksort ] Each process sorts its local chunk independently…`, 'active');
+  prog.style.width = '45%';
+  await sleep(200);
+
+  const sorted_chunks = chunks.map(c => [...c].sort((a,b) => a-b));
+
+  sorted_chunks.forEach((ch, i) => {
+    addLog(`  Process ${i}: [ ${ch.join(', ')} ]`, 'done');
+  });
+  await sleep(200);
+
+  // Step 4: Binary merge
+  prog.style.width = '65%';
+  addLog('[ Merge Reduction ] Binary-tree merge across processes…', 'active');
+  await sleep(250);
+
+  let current = [...sorted_chunks];
+  let step = 1;
+  while (current.length > 1) {
+    const next = [];
+    for (let i = 0; i < current.length; i += 2) {
+      if (i + 1 < current.length) {
+        const merged = mergeSorted(current[i], current[i+1]);
+        addLog(`  Step ${step}: MPI_Send/Recv → merge proc ${i} + proc ${i+1} → [ ${merged.slice(0,6).join(', ')}${merged.length>6?'…':''} ]`, 'done');
+        next.push(merged);
+      } else {
+        next.push(current[i]);
+      }
+    }
+    current = next;
+    step++;
+    await sleep(250);
+    prog.style.width = (65 + step * 8) + '%';
+  }
+
+  const result = current[0];
+  const t1 = performance.now();
+  const simTime = ((t1 - t0) / 1000).toFixed(6);
+
+  prog.style.width = '100%';
+  addLog('[ Complete ] Final sorted array assembled at root process.', 'done');
+
+  document.getElementById('dispOutput').textContent = result.join('  ');
+  document.getElementById('statT').textContent = simTime + 's';
+
+  btn.disabled = false;
+  btn.textContent = '▶ Run Again';
+}
+
+function mergeSorted(a, b) {
+  const result = [];
+  let i = 0, j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] <= b[j]) result.push(a[i++]);
+    else result.push(b[j++]);
+  }
+  while (i < a.length) result.push(a[i++]);
+  while (j < b.length) result.push(b[j++]);
+  return result;
+}
+</script>
+</body>
+</html>
